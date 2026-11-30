@@ -1,0 +1,593 @@
+-- FreightLog MVP database schema
+-- PostgreSQL 18.x
+-- Based on FreightLog Data Dictionary v0.3
+--
+-- IMPORTANT
+-- Run this script from pgAdmin Query Tool while connected to the EXISTING
+-- database: freightlog
+--
+-- This script creates the tables, foreign keys, lookup data, and one useful
+-- stock view. It does NOT drop existing tables or data.
+--
+-- For the university MVP, logistic_unit_content is intentionally NOT created:
+-- it remains a possible future extension.
+
+BEGIN;
+
+SET search_path TO public;
+
+-- ============================================================
+-- 1. LOOKUP / CONTROLLED-VALUE TABLES
+-- ============================================================
+
+CREATE TABLE party_type (
+    party_type_id SMALLINT PRIMARY KEY,
+    code VARCHAR(20) NOT NULL UNIQUE,
+    note TEXT
+);
+
+CREATE TABLE vehicle_type (
+    vehicle_type_id SMALLINT PRIMARY KEY,
+    code VARCHAR(30) NOT NULL UNIQUE,
+    note TEXT
+);
+
+CREATE TABLE package_type (
+    package_type_id SMALLINT PRIMARY KEY,
+    code VARCHAR(32) NOT NULL UNIQUE,
+    note TEXT
+);
+
+CREATE TABLE trip_status (
+    trip_status_id SMALLINT PRIMARY KEY,
+    code VARCHAR(32) NOT NULL UNIQUE,
+    note TEXT
+);
+
+CREATE TABLE shipment_status (
+    shipment_status_id SMALLINT PRIMARY KEY,
+    code VARCHAR(32) NOT NULL UNIQUE,
+    note TEXT
+);
+
+CREATE TABLE warehouse_visit_status (
+    warehouse_visit_status_id SMALLINT PRIMARY KEY,
+    code VARCHAR(32) NOT NULL UNIQUE,
+    note TEXT
+);
+
+-- Fixed IDs make defaults and simple CHECK constraints predictable.
+INSERT INTO party_type (party_type_id, code, note) VALUES
+    (1, 'ORGANIZATION', 'Company or other organization'),
+    (2, 'PERSON',       'Natural person');
+
+INSERT INTO vehicle_type (vehicle_type_id, code, note) VALUES
+    (1, 'VAN',                NULL),
+    (2, 'RIGID_TRUCK',        NULL),
+    (3, 'ARTICULATED_TRUCK',  NULL),
+    (4, 'OTHER',              NULL);
+
+INSERT INTO package_type (package_type_id, code, note) VALUES
+    (1, 'PALLET', NULL),
+    (2, 'CARTON', NULL),
+    (3, 'CRATE',  NULL),
+    (4, 'BAG',    NULL),
+    (5, 'OTHER',  NULL);
+
+INSERT INTO trip_status (trip_status_id, code, note) VALUES
+    (1, 'PLANNED',     NULL),
+    (2, 'READY',       NULL),
+    (3, 'IN_PROGRESS', NULL),
+    (4, 'COMPLETED',   NULL),
+    (5, 'CANCELLED',   NULL);
+
+INSERT INTO shipment_status (shipment_status_id, code, note) VALUES
+    (1, 'PLANNED',    NULL),
+    (2, 'READY',      NULL),
+    (3, 'IN_TRANSIT', NULL),
+    (4, 'DELIVERED',  NULL),
+    (5, 'CANCELLED',  NULL);
+
+INSERT INTO warehouse_visit_status (warehouse_visit_status_id, code, note) VALUES
+    (1, 'PLANNED',   NULL),
+    (2, 'ARRIVED',   NULL),
+    (3, 'OPERATING', NULL),
+    (4, 'COMPLETED', NULL),
+    (5, 'CANCELLED', NULL);
+
+-- ============================================================
+-- 2. PARTIES, ADDRESSES, COMPANY SETTINGS
+-- ============================================================
+
+CREATE TABLE party (
+    party_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    party_type_id SMALLINT NOT NULL REFERENCES party_type(party_type_id),
+    company_name TEXT,
+    first_name TEXT,
+    last_name TEXT,
+    vat_number VARCHAR(32),
+    tax_identifier VARCHAR(40),
+    -- Parties are deactivated instead of deleted: other records keep
+    -- referencing them (cargo, shipments), so history stays intact.
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    -- We keep ORGANIZATION/PERSON validation mainly in the application,
+    -- because the type is stored in another table.
+    CONSTRAINT party_has_some_name CHECK (
+        company_name IS NOT NULL OR first_name IS NOT NULL OR last_name IS NOT NULL
+    )
+);
+
+CREATE TABLE saved_address (
+    saved_address_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    party_id BIGINT NOT NULL REFERENCES party(party_id),
+    street TEXT NOT NULL,
+    postal_code VARCHAR(20) NOT NULL,
+    city TEXT NOT NULL,
+    province TEXT,
+    country_code CHAR(2) NOT NULL DEFAULT 'IT',
+    is_default BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE app_settings (
+    settings_id SMALLINT PRIMARY KEY DEFAULT 1,
+    self_party_id BIGINT NOT NULL REFERENCES party(party_id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT app_settings_single_row CHECK (settings_id = 1)
+);
+
+-- ============================================================
+-- 3. WAREHOUSES AND OWN FLEET
+-- ============================================================
+
+CREATE TABLE warehouse (
+    warehouse_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name TEXT NOT NULL,
+    street TEXT NOT NULL,
+    postal_code VARCHAR(20) NOT NULL,
+    city TEXT NOT NULL,
+    province TEXT,
+    country_code CHAR(2) NOT NULL DEFAULT 'IT',
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE vehicle (
+    vehicle_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    plate_number VARCHAR(24) NOT NULL UNIQUE,
+    vehicle_type_id SMALLINT NOT NULL REFERENCES vehicle_type(vehicle_type_id),
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE driver (
+    driver_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ============================================================
+-- 4. WAREHOUSE VISITS, UNLOADING AND LOADING
+-- ============================================================
+
+CREATE TABLE warehouse_visit (
+    visit_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    warehouse_id BIGINT NOT NULL REFERENCES warehouse(warehouse_id),
+    carrier_party_id BIGINT REFERENCES party(party_id),
+    vehicle_id BIGINT REFERENCES vehicle(vehicle_id),
+    plate_number_snapshot VARCHAR(24),
+    planned_arrival TIMESTAMPTZ,
+    actual_arrival TIMESTAMPTZ,
+    warehouse_visit_status_id SMALLINT NOT NULL DEFAULT 1
+        REFERENCES warehouse_visit_status(warehouse_visit_status_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    -- ARRIVED / OPERATING / COMPLETED require a real arrival and plate.
+    CONSTRAINT warehouse_visit_arrival_required CHECK (
+        warehouse_visit_status_id NOT IN (2, 3, 4)
+        OR (actual_arrival IS NOT NULL AND plate_number_snapshot IS NOT NULL)
+    )
+);
+
+CREATE TABLE warehouse_unload (
+    unload_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    visit_id BIGINT NOT NULL REFERENCES warehouse_visit(visit_id),
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    is_completed BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT warehouse_unload_completed_time CHECK (
+        NOT is_completed OR completed_at IS NOT NULL
+    ),
+    CONSTRAINT warehouse_unload_time_order CHECK (
+        started_at IS NULL OR completed_at IS NULL OR completed_at >= started_at
+    )
+);
+
+CREATE TABLE warehouse_load (
+    load_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    visit_id BIGINT NOT NULL REFERENCES warehouse_visit(visit_id),
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    released_at TIMESTAMPTZ,
+    is_completed BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT warehouse_load_completed_time CHECK (
+        NOT is_completed OR completed_at IS NOT NULL
+    ),
+    CONSTRAINT warehouse_load_time_order CHECK (
+        started_at IS NULL OR completed_at IS NULL OR completed_at >= started_at
+    ),
+    CONSTRAINT warehouse_load_release_order CHECK (
+        released_at IS NULL
+        OR (completed_at IS NOT NULL AND released_at >= completed_at)
+    )
+);
+
+-- ============================================================
+-- 5. INBOUND CARGO / STOCK
+-- ============================================================
+
+CREATE TABLE warehouse_cargo (
+    cargo_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    unload_id BIGINT NOT NULL REFERENCES warehouse_unload(unload_id),
+    storage_customer_party_id BIGINT NOT NULL REFERENCES party(party_id),
+    goods_owner_party_id BIGINT REFERENCES party(party_id),
+    inbound_reference TEXT,
+    received_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- source_allocation_id and source_shipment_goods_line_id are added here as
+-- plain columns first because their target tables are created later.
+CREATE TABLE cargo_line (
+    cargo_line_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cargo_id BIGINT NOT NULL REFERENCES warehouse_cargo(cargo_id),
+    goods_description TEXT NOT NULL,
+    gtin VARCHAR(14),
+    lot_number TEXT,
+    package_type_id SMALLINT NOT NULL REFERENCES package_type(package_type_id),
+    package_count INTEGER NOT NULL CHECK (package_count > 0),
+    inner_carton_count INTEGER CHECK (inner_carton_count >= 0),
+    weight_kg NUMERIC(12,3) CHECK (weight_kg >= 0),
+    is_unit_tracked BOOLEAN NOT NULL DEFAULT false,
+    source_allocation_id BIGINT,
+    source_shipment_goods_line_id BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT cargo_line_one_transfer_source CHECK (
+        source_allocation_id IS NULL OR source_shipment_goods_line_id IS NULL
+    )
+);
+
+CREATE TABLE cargo_line_reference (
+    cargo_line_reference_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cargo_line_id BIGINT NOT NULL REFERENCES cargo_line(cargo_line_id),
+    reference_type VARCHAR(32) NOT NULL,
+    reference_value TEXT NOT NULL,
+
+    CONSTRAINT cargo_line_reference_unique
+        UNIQUE (cargo_line_id, reference_type, reference_value)
+);
+
+-- ============================================================
+-- 6. SHIPMENTS
+-- ============================================================
+
+CREATE TABLE shipment (
+    shipment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    external_shipment_reference TEXT,
+    service_customer_party_id BIGINT REFERENCES party(party_id),
+    sender_party_id BIGINT REFERENCES party(party_id),
+    receiver_party_id BIGINT REFERENCES party(party_id),
+
+    -- Snapshot fields allow occasional sender/receiver data without creating
+    -- a permanent Party or Saved_address record.
+    sender_name_snapshot TEXT,
+    receiver_name_snapshot TEXT,
+    pickup_address_snapshot TEXT,
+    delivery_address_snapshot TEXT,
+
+    planned_delivery TIMESTAMPTZ,
+    delivered_at TIMESTAMPTZ,
+    shipment_status_id SMALLINT NOT NULL DEFAULT 1
+        REFERENCES shipment_status(shipment_status_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT shipment_delivered_time_required CHECK (
+        shipment_status_id <> 4 OR delivered_at IS NOT NULL
+    )
+);
+
+CREATE TABLE shipment_goods_line (
+    shipment_goods_line_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    shipment_id BIGINT NOT NULL REFERENCES shipment(shipment_id),
+    goods_description TEXT NOT NULL,
+    gtin VARCHAR(14),
+    lot_number TEXT,
+    package_type_id SMALLINT NOT NULL REFERENCES package_type(package_type_id),
+    package_count INTEGER NOT NULL CHECK (package_count > 0),
+    inner_carton_count INTEGER CHECK (inner_carton_count >= 0),
+    weight_kg NUMERIC(12,3) CHECK (weight_kg >= 0)
+);
+
+-- Optional but cheap to keep: multiple external references on an outgoing line.
+CREATE TABLE shipment_goods_reference (
+    shipment_goods_reference_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    shipment_goods_line_id BIGINT NOT NULL
+        REFERENCES shipment_goods_line(shipment_goods_line_id),
+    reference_type VARCHAR(32) NOT NULL,
+    reference_value TEXT NOT NULL,
+
+    CONSTRAINT shipment_goods_reference_unique
+        UNIQUE (shipment_goods_line_id, reference_type, reference_value)
+);
+
+-- ============================================================
+-- 7. WAREHOUSE LOAD <-> SHIPMENT
+-- ============================================================
+
+CREATE TABLE warehouse_load_shipment (
+    load_shipment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    load_id BIGINT NOT NULL REFERENCES warehouse_load(load_id),
+    shipment_id BIGINT NOT NULL REFERENCES shipment(shipment_id),
+    actual_loaded_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT warehouse_load_shipment_unique UNIQUE (load_id, shipment_id)
+);
+
+-- ============================================================
+-- 8. OPTIONAL INDIVIDUAL PALLET / PACKAGE TRACKING
+-- ============================================================
+
+CREATE TABLE logistic_unit (
+    logistic_unit_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cargo_line_id BIGINT REFERENCES cargo_line(cargo_line_id),
+    direct_shipment_goods_line_id BIGINT REFERENCES shipment_goods_line(shipment_goods_line_id),
+    internal_barcode VARCHAR(80) NOT NULL UNIQUE,
+    sscc CHAR(18) UNIQUE,
+    package_type_id SMALLINT NOT NULL REFERENCES package_type(package_type_id),
+    inner_carton_count INTEGER CHECK (inner_carton_count >= 0),
+    weight_kg NUMERIC(12,3) CHECK (weight_kg >= 0),
+    raw_scan_value TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    -- A logistic unit comes either from warehouse stock OR from a direct pickup.
+    CONSTRAINT logistic_unit_exactly_one_origin CHECK (
+        num_nonnulls(cargo_line_id, direct_shipment_goods_line_id) = 1
+    ),
+    CONSTRAINT logistic_unit_sscc_format CHECK (
+        sscc IS NULL OR sscc ~ '^[0-9]{18}$'
+    )
+);
+
+-- ============================================================
+-- 9. EXACT STOCK ORIGIN OF OUTGOING GOODS
+-- ============================================================
+
+CREATE TABLE shipment_cargo_allocation (
+    allocation_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    shipment_goods_line_id BIGINT NOT NULL
+        REFERENCES shipment_goods_line(shipment_goods_line_id),
+    cargo_line_id BIGINT NOT NULL REFERENCES cargo_line(cargo_line_id),
+    logistic_unit_id BIGINT REFERENCES logistic_unit(logistic_unit_id),
+    package_count INTEGER NOT NULL CHECK (package_count > 0),
+    warehouse_load_shipment_id BIGINT
+        REFERENCES warehouse_load_shipment(load_shipment_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT shipment_allocation_unit_is_one CHECK (
+        logistic_unit_id IS NULL OR package_count = 1
+    )
+);
+
+-- Complete the two deferred transfer/source relationships.
+ALTER TABLE cargo_line
+    ADD CONSTRAINT cargo_line_source_allocation_fk
+    FOREIGN KEY (source_allocation_id)
+    REFERENCES shipment_cargo_allocation(allocation_id);
+
+ALTER TABLE cargo_line
+    ADD CONSTRAINT cargo_line_source_shipment_goods_fk
+    FOREIGN KEY (source_shipment_goods_line_id)
+    REFERENCES shipment_goods_line(shipment_goods_line_id);
+
+-- ============================================================
+-- 10. TRIPS AND STOPS
+-- ============================================================
+
+CREATE TABLE trip (
+    trip_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    carrier_party_id BIGINT REFERENCES party(party_id),
+    vehicle_id BIGINT REFERENCES vehicle(vehicle_id),
+    plate_number_snapshot VARCHAR(24),
+    driver_id BIGINT REFERENCES driver(driver_id),
+    planned_departure TIMESTAMPTZ,
+    actual_departure TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    trip_status_id SMALLINT NOT NULL DEFAULT 1
+        REFERENCES trip_status(trip_status_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT trip_started_requires_departure CHECK (
+        trip_status_id NOT IN (3, 4) OR actual_departure IS NOT NULL
+    ),
+    CONSTRAINT trip_completed_requires_time CHECK (
+        trip_status_id <> 4 OR completed_at IS NOT NULL
+    ),
+    CONSTRAINT trip_time_order CHECK (
+        actual_departure IS NULL OR completed_at IS NULL OR completed_at >= actual_departure
+    )
+);
+
+CREATE TABLE trip_shipment (
+    trip_shipment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    trip_id BIGINT NOT NULL REFERENCES trip(trip_id),
+    shipment_id BIGINT NOT NULL REFERENCES shipment(shipment_id),
+    leg_sequence SMALLINT CHECK (leg_sequence > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT trip_shipment_unique UNIQUE (trip_id, shipment_id)
+);
+
+CREATE TABLE trip_stop (
+    stop_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    trip_id BIGINT NOT NULL REFERENCES trip(trip_id),
+    stop_sequence INTEGER NOT NULL CHECK (stop_sequence > 0),
+    warehouse_id BIGINT REFERENCES warehouse(warehouse_id),
+    warehouse_visit_id BIGINT UNIQUE REFERENCES warehouse_visit(visit_id),
+
+    location_name_snapshot TEXT NOT NULL,
+    street_snapshot TEXT NOT NULL,
+    postal_code_snapshot VARCHAR(20) NOT NULL,
+    city_snapshot TEXT NOT NULL,
+    province_snapshot TEXT,
+    country_code_snapshot CHAR(2) NOT NULL DEFAULT 'IT',
+
+    planned_arrival TIMESTAMPTZ,
+    actual_arrival TIMESTAMPTZ,
+    actual_completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT trip_stop_sequence_unique UNIQUE (trip_id, stop_sequence),
+    CONSTRAINT trip_stop_time_order CHECK (
+        actual_arrival IS NULL OR actual_completed_at IS NULL
+        OR actual_completed_at >= actual_arrival
+    )
+);
+
+CREATE TABLE trip_stop_shipment (
+    stop_shipment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    stop_id BIGINT NOT NULL REFERENCES trip_stop(stop_id),
+    trip_shipment_id BIGINT NOT NULL REFERENCES trip_shipment(trip_shipment_id),
+    operation_type VARCHAR(16) NOT NULL
+        CHECK (operation_type IN ('PICKUP', 'DROP_OFF')),
+    dropoff_kind VARCHAR(16),
+    planned_at TIMESTAMPTZ,
+    actual_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT trip_stop_shipment_dropoff_kind CHECK (
+        (operation_type = 'PICKUP' AND dropoff_kind IS NULL)
+        OR
+        (operation_type = 'DROP_OFF' AND dropoff_kind IN ('INTERMEDIATE', 'FINAL'))
+    ),
+    CONSTRAINT trip_stop_shipment_unique
+        UNIQUE (stop_id, trip_shipment_id, operation_type)
+);
+
+-- ============================================================
+-- 11. USEFUL INDEXES ON COMMON FOREIGN KEYS
+-- ============================================================
+
+CREATE INDEX idx_saved_address_party ON saved_address(party_id);
+CREATE INDEX idx_visit_warehouse ON warehouse_visit(warehouse_id);
+CREATE INDEX idx_visit_carrier ON warehouse_visit(carrier_party_id);
+CREATE INDEX idx_unload_visit ON warehouse_unload(visit_id);
+CREATE INDEX idx_load_visit ON warehouse_load(visit_id);
+CREATE INDEX idx_cargo_unload ON warehouse_cargo(unload_id);
+CREATE INDEX idx_cargo_customer ON warehouse_cargo(storage_customer_party_id);
+CREATE INDEX idx_cargo_owner ON warehouse_cargo(goods_owner_party_id);
+CREATE INDEX idx_cargo_line_cargo ON cargo_line(cargo_id);
+CREATE INDEX idx_cargo_line_lot ON cargo_line(lot_number);
+CREATE INDEX idx_shipment_status ON shipment(shipment_status_id);
+CREATE INDEX idx_shipment_goods_shipment ON shipment_goods_line(shipment_id);
+CREATE INDEX idx_allocation_goods_line ON shipment_cargo_allocation(shipment_goods_line_id);
+CREATE INDEX idx_allocation_cargo_line ON shipment_cargo_allocation(cargo_line_id);
+CREATE INDEX idx_trip_status ON trip(trip_status_id);
+CREATE INDEX idx_trip_shipment_trip ON trip_shipment(trip_id);
+CREATE INDEX idx_trip_shipment_shipment ON trip_shipment(shipment_id);
+CREATE INDEX idx_trip_stop_trip ON trip_stop(trip_id);
+
+-- ============================================================
+-- 12. STOCK VIEW
+-- ============================================================
+-- This view is intentionally simple:
+--   received_packages = what entered
+--   allocated_packages = what is reserved/assigned to shipments
+--   released_packages = what actually left warehouse custody
+--   on_hand_packages = physically still in warehouse
+--   available_packages = not yet allocated to an outgoing shipment
+
+CREATE VIEW v_cargo_stock AS
+SELECT
+    cl.cargo_line_id,
+    wc.cargo_id,
+    w.warehouse_id,
+    w.name AS warehouse_name,
+    wc.storage_customer_party_id,
+    wc.goods_owner_party_id,
+    cl.goods_description,
+    cl.gtin,
+    cl.lot_number,
+    cl.package_type_id,
+    cl.package_count AS received_packages,
+    COALESCE(SUM(sca.package_count), 0)::BIGINT AS allocated_packages,
+    COALESCE(SUM(
+        CASE WHEN wl.released_at IS NOT NULL THEN sca.package_count ELSE 0 END
+    ), 0)::BIGINT AS released_packages,
+    cl.package_count - COALESCE(SUM(
+        CASE WHEN wl.released_at IS NOT NULL THEN sca.package_count ELSE 0 END
+    ), 0)::BIGINT AS on_hand_packages,
+    cl.package_count - COALESCE(SUM(sca.package_count), 0)::BIGINT AS available_packages,
+    COALESCE(wc.received_at, wu.completed_at) AS received_at
+FROM cargo_line cl
+JOIN warehouse_cargo wc
+    ON wc.cargo_id = cl.cargo_id
+JOIN warehouse_unload wu
+    ON wu.unload_id = wc.unload_id
+JOIN warehouse_visit wv
+    ON wv.visit_id = wu.visit_id
+JOIN warehouse w
+    ON w.warehouse_id = wv.warehouse_id
+LEFT JOIN shipment_cargo_allocation sca
+    ON sca.cargo_line_id = cl.cargo_line_id
+LEFT JOIN warehouse_load_shipment wls
+    ON wls.load_shipment_id = sca.warehouse_load_shipment_id
+LEFT JOIN warehouse_load wl
+    ON wl.load_id = wls.load_id
+GROUP BY
+    cl.cargo_line_id,
+    wc.cargo_id,
+    w.warehouse_id,
+    w.name,
+    wc.storage_customer_party_id,
+    wc.goods_owner_party_id,
+    cl.goods_description,
+    cl.gtin,
+    cl.lot_number,
+    cl.package_type_id,
+    cl.package_count,
+    wc.received_at,
+    wu.completed_at;
+
+COMMENT ON VIEW v_cargo_stock IS
+'Current warehouse stock derived from received cargo and outgoing allocations.';
+
+-- ============================================================
+-- 13. INTENTIONALLY NOT IMPLEMENTED IN THE MVP
+-- ============================================================
+-- logistic_unit_content:
+-- Future extension for one individually identified pallet/package containing
+-- multiple cargo lines/lots. For the MVP, a logistic_unit belongs to one
+-- cargo_line OR one direct shipment_goods_line.
+--
+-- Complex cross-table rules such as "do not over-allocate stock" and
+-- "Party fields must match Party Type" are intentionally validated by the
+-- Flask application rather than by triggers in this first version.
+
+COMMIT;
+
+-- Quick verification: pgAdmin will show the created objects in the result grid.
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_type = 'BASE TABLE'
+ORDER BY table_name;
