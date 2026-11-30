@@ -1,18 +1,22 @@
--- FreightLog MVP database schema
--- PostgreSQL 18.x
--- Based on FreightLog Data Dictionary v0.3
+-- FreightLog database schema
+-- PostgreSQL 17
+-- Documented in docs/FreightLog_Data_Dictionary.html
 --
--- IMPORTANT
--- Run this script from pgAdmin Query Tool while connected to the EXISTING
--- database: freightlog
+-- Run this script while connected to the EXISTING database: freightlog
 --
--- This script creates the tables, foreign keys, lookup data, and one useful
--- stock view. It does NOT drop existing tables or data.
+-- This script creates the tables, foreign keys, lookup data and the stock
+-- view (v_cargo_stock).
 --
--- For the university MVP, logistic_unit_content is intentionally NOT created:
--- it remains a possible future extension.
+-- WARNING: it starts by DROPPING the whole "public" schema, so every table,
+-- view and row in this database is deleted and rebuilt from scratch.
+-- Run it only to create or reset the database, never on data you want to keep.
+-- Everything runs in one transaction: if any statement fails, nothing changes.
 
 BEGIN;
+
+-- Start from an empty database (makes the script safe to run again).
+DROP SCHEMA IF EXISTS public CASCADE;
+CREATE SCHEMA public;
 
 SET search_path TO public;
 
