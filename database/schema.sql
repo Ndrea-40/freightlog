@@ -111,6 +111,10 @@ CREATE TABLE party (
     last_name TEXT,
     vat_number VARCHAR(32),
     tax_identifier VARCHAR(40),
+    -- Optional contact details. Not unique: two contacts of the same
+    -- company may share one phone number or a generic email address.
+    phone VARCHAR(32),
+    email VARCHAR(254),
     -- Parties are deactivated instead of deleted: other records keep
     -- referencing them (cargo, shipments), so history stays intact.
     is_active BOOLEAN NOT NULL DEFAULT true,
