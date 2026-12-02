@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% block title %}Vehicles{% endblock %}
+
+{% block content %}
+
+    <h1>Vehicles</h1>
+
+
+    <form method="get">
+
+        <div class="grid">
+
+            <label>
+                Plate number
+                <input type="search" name="search" value="{{ search }}" placeholder="e.g. AB1">
+            </label>
+
+
+            <label>
+                Type
+                <select name="vehicle_type_id">
+
+                    <option value="">All types</option>
+
+                    {% for vehicle_type in vehicle_types %}
+
+                        {% if vehicle_type.vehicle_type_id == vehicle_type_id %}
+                            <option value="{{ vehicle_type.vehicle_type_id }}" selected>
+                                {{ vehicle_type.code }}
+                            </option>
+                        {% else %}
+                            <option value="{{ vehicle_type.vehicle_type_id }}">
+                                {{ vehicle_type.code }}
+                            </option>
+                        {% endif %}
+
+                    {% endfor %}
+
+                </select>
+            </label>
+
+
+            <label>
+                Status
+                <select name="status">
+
+                    <option value="active"   {% if status == "active" %}selected{% endif %}>
+                        Active
+                    </option>
+
+                    <option value="inactive" {% if status == "inactive" %}selected{% endif %}>
+                        Inactive
+                    </option>
+
+                    <option value="all"      {% if status == "all" %}selected{% endif %}>
+                        All
+                    </option>
+
+                </select>
+            </label>
+
+
+            <label>
+                Sort by
+                <select name="sort">
+
+                    <option value="plate"  {% if sort == "plate" %}selected{% endif %}>
+                        Plate number
+                    </option>
+
+                    <option value="type"   {% if sort == "type" %}selected{% endif %}>
+                        Type
+                    </option>
+
+                    <option value="newest" {% if sort == "newest" %}selected{% endif %}>
+                        Newest first
+                    </option>
+
+                    <option value="oldest" {% if sort == "oldest" %}selected{% endif %}>
+                        Oldest first
+                    </option>
+
+                </select>
+            </label>
+
+        </div>
+
+
+        <button type="submit">Search</button>
+
+        <a href="{{ url_for('show_vehicles') }}" role="button" class="secondary outline">
+            Reset
+        </a>
+
+    </form>
+
+
+
+    {% if vehicles %}
+
+        <div class="overflow-auto">
+            <table class="striped">
+
+                <thead>
+                    <tr>
+                        <th>Plate number</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+
+
+                <tbody>
+
+                    {% for vehicle in vehicles %}
+
+                        <tr>
+                            <td>{{ vehicle.plate_number }}</td>
+
+                            <td>{{ vehicle.type_code }}</td>
+
+                            <td>
+                                {% if vehicle.is_active %}
+                                    Active
+                                {% else %}
+                                    Inactive
+                                {% endif %}
+                            </td>
+
+                            <td>{{ vehicle.created_at.strftime("%d/%m/%Y") }}</td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+        </div>
+
+    {% else %}
+
+        <p>No vehicles found.</p>
+
+    {% endif %}
+
+{% endblock %}
