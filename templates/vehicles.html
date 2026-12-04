@@ -93,9 +93,13 @@
             Reset
         </a>
 
+        <a href="{{ url_for('create_vehicle_html')}}" role="button" class="secondary outline">
+            + Add new
+        </a>
+
     </form>
 
-
+    <hr>
 
     {% if vehicles %}
 
@@ -108,6 +112,7 @@
                         <th>Type</th>
                         <th>Status</th>
                         <th>Created</th>
+                        <th></th>
                     </tr>
                 </thead>
 
@@ -129,7 +134,12 @@
                                 {% endif %}
                             </td>
 
-                            <td>{{ vehicle.created_at.strftime("%d/%m/%Y") }}</td>
+                            <td>
+                                {{ vehicle.created_at.strftime("%d/%m/%Y") }}
+                            </td>
+                            <td>
+                                <a href="{{ url_for('update_vehicle_html', vehicle_id=vehicle.vehicle_id) }}">Edit</a>
+                            </td>
                         </tr>
 
                     {% endfor %}

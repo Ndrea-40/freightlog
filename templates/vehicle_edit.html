@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Vehicle-edit{% endblock %}
+
+{% block content %}
+
+    <h2>Edit vehicle</h2>
+
+    {% if error %}
+        <p>{{ error }}</p>
+    {% endif %}
+
+    <form method="post">
+        <label>Plate number
+            <input type="text" name="plate_number" value="{{vehicle.plate_number}}">
+        </label>
+        <label>Type
+            <select name="vehicle_type_id">
+                {% for vehicle_type in vehicle_types %}
+                    <option value="{{vehicle_type.vehicle_type_id}}" 
+                    {% if vehicle_type.vehicle_type_id == vehicle.vehicle_type_id %}selected{% endif %}>
+                         {{ vehicle_type.code }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">
+            Commit changes
+        </button>
+    </form>
+
+    <form method="post"
+    action="{{ url_for('deactivate_vehicle_html', vehicle_id=vehicle.vehicle_id) }}"
+    onsubmit="return confirm('Deactivate this vehicle?')">
+        <button type="submit" style="background-color: red; border-color: red;">
+            Deactivate vehicle
+        </button>
+    </form>
+
+    <a href="{{url_for('show_vehicles')}}">
+        Back to vehicle list
+    </a>
+
+{% endblock %}

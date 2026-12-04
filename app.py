@@ -1,7 +1,15 @@
-from flask import Flask, render_template, request
+from flask import Flask, redirect, render_template, request, url_for, abort
+
+from psycopg.errors import UniqueViolation
 
 from repositories.lookup import get_vehicle_types
-from repositories.vehicles import get_vehicles
+from repositories.vehicles import (
+    get_vehicles,
+    create_vehicle,
+    get_vehicle_by_id,
+    update_vehicle,
+    deactivate_vehicle,
+)
 
 app = Flask(__name__)
 
@@ -15,7 +23,7 @@ def home_page():
 def show_vehicles():
     search = request.args.get("search", "").strip()
     vehicle_type_id = request.args.get("vehicle_type_id", type=int)
-    status = request.args.get("status", "active")
+    status = request.args.get("status", "all")
     sort = request.args.get("sort", "plate")
 
     vehicles = get_vehicles(
@@ -32,3 +40,74 @@ def show_vehicles():
         status=status,
         sort=sort,
     )
+
+
+@app.route("/vehicles/new", methods=["GET", "POST"])
+def create_vehicle_html():
+
+    if request.method == "POST":
+        plate_number = request.form["plate_number"].strip().upper()
+        vehicle_type_id = int(request.form["vehicle_type_id"])
+        vehicle_types = get_vehicle_types()
+
+        if not plate_number:
+            error = "Plate number cannot be empty"
+            return render_template(
+                "vehicles_form.html", vehicle_types=vehicle_types, error=error
+            ), 400
+
+        try:
+            create_vehicle(plate_number, vehicle_type_id)
+        except UniqueViolation:
+            error = "Plate number already exists in the database"
+            return render_template(
+                "vehicles_form.html", vehicle_types=vehicle_types, error=error
+            ), 400
+        return redirect(url_for("show_vehicles"))
+
+    vehicle_types = get_vehicle_types()
+    return render_template("vehicles_form.html", vehicle_types=vehicle_types)
+
+
+@app.route("/vehicles/<int:vehicle_id>/edit", methods=["GET", "POST"])
+def update_vehicle_html(vehicle_id):
+    vehicle = get_vehicle_by_id(vehicle_id)
+    vehicle_types = get_vehicle_types()
+
+    if not vehicle:
+        abort(404)
+
+    if request.method == "POST":
+        plate_number = request.form["plate_number"].strip().upper()
+        vehicle_type_id = int(request.form["vehicle_type_id"])
+
+        if not plate_number:
+            error = "Plate number cannot be empty"
+            return render_template(
+                "vehicle_edit.html",
+                vehicle=vehicle,
+                vehicle_types=vehicle_types,
+                error=error,
+            ), 400
+
+        try:
+            update_vehicle(plate_number, vehicle_type_id, vehicle_id)
+        except UniqueViolation:
+            error = "Plate number already exists in the database"
+            return render_template(
+                "vehicle_edit.html",
+                vehicle=vehicle,
+                vehicle_types=vehicle_types,
+                error=error,
+            ), 400
+        return redirect(url_for("show_vehicles"))
+
+    return render_template(
+        "vehicle_edit.html", vehicle=vehicle, vehicle_types=vehicle_types
+    )
+
+
+@app.route("/vehicles/<int:vehicle_id>/deactivate", methods=["POST"])
+def deactivate_vehicle_html(vehicle_id):
+    deactivate_vehicle(vehicle_id)
+    return redirect(url_for("show_vehicles"))
