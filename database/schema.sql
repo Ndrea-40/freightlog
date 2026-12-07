@@ -174,6 +174,10 @@ CREATE TABLE driver (
     driver_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     first_name TEXT NOT NULL,
     last_name TEXT NOT NULL,
+    -- Driving licence number: tells apart two drivers with the same name.
+    license_number VARCHAR(32) NOT NULL UNIQUE,
+    -- Optional work phone number.
+    phone VARCHAR(32),
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

@@ -2,8 +2,8 @@
 -- PostgreSQL 17
 --
 -- Fills every table with a small, consistent set of FICTIONAL data:
--- all companies, people, addresses, VAT numbers, phone numbers and
--- references are invented. Email addresses use the reserved ".example"
+-- all companies, people, addresses, VAT numbers, driving licence numbers,
+-- phone numbers and references are invented. Email addresses use the reserved ".example"
 -- domain, so they can never belong to anyone.
 --
 -- Run it right after database/schema.sql, on the empty database:
@@ -121,15 +121,15 @@ OVERRIDING SYSTEM VALUE VALUES
 
 
 -- Tomasz and Ewa Nowak share a last name to test search.
-INSERT INTO driver (driver_id, first_name, last_name, is_active, created_at)
+INSERT INTO driver (driver_id, first_name, last_name, license_number, phone, is_active, created_at)
 OVERRIDING SYSTEM VALUE VALUES
-    (1, 'Jonas',  'Weber',     true,  '2024-02-01 08:00+01'),
-    (2, 'Sofia',  'Lindqvist', true,  '2024-07-15 08:00+02'),
-    (3, 'Mateo',  'Garcia',    true,  '2025-01-20 08:00+01'),
-    (4, 'Aisha',  'Rahman',    true,  '2025-05-05 08:00+02'),
-    (5, 'Tomasz', 'Nowak',     true,  '2025-11-03 08:00+01'),
-    (6, 'Ewa',    'Nowak',     true,  '2026-03-09 08:00+01'),
-    (7, 'Kenji',  'Watanabe',  false, '2024-04-22 08:00+02');
+    (1, 'Jonas',  'Weber',     'DE-000000101', '+39 333 000 0101', true,  '2024-02-01 08:00+01'),
+    (2, 'Sofia',  'Lindqvist', 'SE-000000202', '+39 333 000 0202', true,  '2024-07-15 08:00+02'),
+    (3, 'Mateo',  'Garcia',    'ES-000000303', NULL,               true,  '2025-01-20 08:00+01'),
+    (4, 'Aisha',  'Rahman',    'GB-000000404', '+39 333 000 0404', true,  '2025-05-05 08:00+02'),
+    (5, 'Tomasz', 'Nowak',     'PL-000000505', '+39 333 000 0505', true,  '2025-11-03 08:00+01'),
+    (6, 'Ewa',    'Nowak',     'PL-000000606', NULL,               true,  '2026-03-09 08:00+01'),
+    (7, 'Kenji',  'Watanabe',  'JP-000000707', NULL,               false, '2024-04-22 08:00+02');
 
 
 -- ============================================================

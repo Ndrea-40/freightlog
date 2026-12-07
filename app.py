@@ -10,6 +10,13 @@ from repositories.vehicles import (
     update_vehicle,
     deactivate_vehicle,
 )
+from repositories.drivers import (
+    get_drivers,
+    create_driver,
+    get_driver_by_id,
+    update_driver,
+    deactivate_driver,
+)
 
 app = Flask(__name__)
 
@@ -17,6 +24,11 @@ app = Flask(__name__)
 @app.route("/")
 def home_page():
     return "freightlog is running"
+
+
+"""
+Manage vehicles
+"""
 
 
 @app.route("/vehicles")
@@ -111,3 +123,109 @@ def update_vehicle_html(vehicle_id):
 def deactivate_vehicle_html(vehicle_id):
     deactivate_vehicle(vehicle_id)
     return redirect(url_for("show_vehicles"))
+
+
+"""
+Manage drivers
+"""
+
+
+@app.route("/drivers")
+def show_drivers():
+    first_name = request.args.get("first_name", "").strip()
+    last_name = request.args.get("last_name", "").strip()
+    license_number = request.args.get("license_number", "").strip()
+    status = request.args.get("status", "all")
+    sort = request.args.get("sort", "last_name")
+
+    drivers = get_drivers(
+        first_name=first_name,
+        last_name=last_name,
+        license_number=license_number,
+        status=status,
+        sort=sort,
+    )
+
+    return render_template(
+        "drivers.html",
+        drivers=drivers,
+        first_name=first_name,
+        last_name=last_name,
+        license_number=license_number,
+        status=status,
+        sort=sort,
+    )
+
+
+@app.route("/drivers/new", methods=["GET", "POST"])
+def create_driver_html():
+
+    if request.method == "POST":
+        first_name = request.form["first_name"].strip()
+        last_name = request.form["last_name"].strip()
+        license_number = request.form["license_number"].strip().upper()
+        phone = request.form["phone"].strip() or None
+
+        if not first_name or not last_name:
+            error = "First name and last name cannot be empty"
+            return render_template("drivers_form.html", error=error), 400
+        if not license_number:
+            error = "License number cannot be empty"
+            return render_template("drivers_form.html", error=error), 400
+
+        try:
+            create_driver(first_name, last_name, license_number, phone)
+        except UniqueViolation:
+            error = "This license number already exists in the database"
+            return render_template("drivers_form.html", error=error), 400
+        return redirect(url_for("show_drivers"))
+
+    return render_template("drivers_form.html")
+
+
+@app.route("/drivers/<int:driver_id>/edit", methods=["GET", "POST"])
+def update_driver_html(driver_id):
+    driver = get_driver_by_id(driver_id)
+
+    if not driver:
+        abort(404)
+
+    if request.method == "POST":
+        first_name = request.form["first_name"].strip()
+        last_name = request.form["last_name"].strip()
+        license_number = request.form["license_number"].strip().upper()
+        phone = request.form["phone"].strip() or None
+
+        if not first_name or not last_name:
+            error = "First name and last name cannot be empty"
+            return render_template(
+                "driver_edit.html",
+                driver=driver,
+                error=error,
+            ), 400
+        if not license_number:
+            error = "License number cannot be empty"
+            return render_template(
+                "driver_edit.html",
+                driver=driver,
+                error=error,
+            ), 400
+
+        try:
+            update_driver(first_name, last_name, license_number, phone, driver_id)
+        except UniqueViolation:
+            error = "License number already exists in the database"
+            return render_template(
+                "driver_edit.html",
+                driver=driver,
+                error=error,
+            ), 400
+        return redirect(url_for("show_drivers"))
+
+    return render_template("driver_edit.html", driver=driver)
+
+
+@app.route("/drivers/<int:driver_id>/deactivate", methods=["POST"])
+def deactivate_driver_html(driver_id):
+    deactivate_driver(driver_id)
+    return redirect(url_for("show_drivers"))

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Driver-edit{% endblock %}
+
+{% block content %}
+
+    <h2>Edit driver</h2>
+
+    {% if error %}
+        <p>{{ error }}</p>
+    {% endif %}
+
+    <form method="post">
+        <label>First name
+            <input type="text" name="first_name" value="{{driver.first_name}}">
+        </label>
+        <label>Last name
+            <input type="text" name="last_name" value="{{driver.last_name}}">
+        </label>
+        <label>License number
+            <input type="text" name="license_number" value="{{driver.license_number}}">
+        </label>
+        <label>Phone
+            <input type="text" name="phone" value="{{driver.phone or ''}}">
+        </label>
+
+        <button type="submit">
+            Commit changes
+        </button>
+    </form>
+
+    <form method="post"
+    action="{{ url_for('deactivate_driver_html', driver_id=driver.driver_id) }}"
+    onsubmit="return confirm('Deactivate this driver?')">
+        <button type="submit" style="background-color: red; border-color: red;">
+            Deactivate driver
+        </button>
+    </form>
+
+    <a href="{{url_for('show_drivers')}}">
+        Back to drivers list
+    </a>
+
+{% endblock %}

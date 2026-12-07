@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}Drivers{% endblock %}
+
+{% block content %}
+
+    <h1>Drivers</h1>
+
+
+    <form method="get">
+
+        <div class="grid">
+
+            <label>
+                First name
+                <input type="search" name="first_name" value="{{ first_name }}">
+            </label>
+
+
+            <label>
+                Last name
+                <input type="search" name="last_name" value="{{ last_name }}">
+            </label>
+
+            <label>
+                License number
+                <input type="search" name="license_number" value="{{ license_number }}">
+            </label>
+
+            <label>
+                Status
+                <select name="status">
+
+                    <option value="active"   {% if status == "active" %}selected{% endif %}>
+                        Active
+                    </option>
+
+                    <option value="inactive" {% if status == "inactive" %}selected{% endif %}>
+                        Inactive
+                    </option>
+
+                    <option value="all"      {% if status == "all" %}selected{% endif %}>
+                        All
+                    </option>
+
+                </select>
+            </label>
+
+
+            <label>
+                Sort by
+                <select name="sort">
+
+                    <option value="first_name"  {% if sort == "first_name" %}selected{% endif %}>
+                        First name
+                    </option>
+
+                    <option value="last_name"   {% if sort == "last_name" %}selected{% endif %}>
+                        Last name
+                    </option>
+
+                    <option value="newest" {% if sort == "newest" %}selected{% endif %}>
+                        Newest first
+                    </option>
+
+                    <option value="oldest" {% if sort == "oldest" %}selected{% endif %}>
+                        Oldest first
+                    </option>
+
+                </select>
+            </label>
+
+        </div>
+
+
+        <button type="submit">Search</button>
+
+        <a href="{{ url_for('show_drivers') }}" role="button" class="secondary outline">
+            Reset
+        </a>
+
+        <a href="{{ url_for('create_driver_html')}}" role="button" class="secondary outline">
+            + Add new
+        </a>
+
+    </form>
+
+    <hr>
+
+    {% if drivers %}
+
+        <div class="overflow-auto">
+            <table class="striped">
+
+                <thead>
+                    <tr>
+                        <th>First name</th>
+                        <th>Last name</th>
+                        <th>License number</th>
+                        <th>Phone</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+
+
+                <tbody>
+
+                    {% for driver in drivers %}
+
+                        <tr>
+                            <td>{{ driver.first_name }}</td>
+                            <td>{{ driver.last_name }}</td>
+                            <td>{{ driver.license_number }}</td>
+                            <td>{{ driver.phone or "" }}</td>
+
+                            <td>
+                                {% if driver.is_active %}
+                                    Active
+                                {% else %}
+                                    Inactive
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ driver.created_at.strftime("%d/%m/%Y") }}
+                            </td>
+
+
+                            <td>
+                                <a href="{{ url_for('update_driver_html', driver_id=driver.driver_id) }}">Edit</a>
+                            </td>
+
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+        </div>
+
+    {% else %}
+
+        <p>No drivers found.</p>
+
+    {% endif %}
+
+{% endblock %}
