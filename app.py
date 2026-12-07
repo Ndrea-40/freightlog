@@ -1,8 +1,8 @@
 from flask import Flask, redirect, render_template, request, url_for, abort
 
-from psycopg.errors import UniqueViolation
+from psycopg.errors import UniqueViolation, ForeignKeyViolation
 
-from repositories.lookup import get_vehicle_types
+from repositories.lookup import get_vehicle_types, get_countries
 from repositories.vehicles import (
     get_vehicles,
     create_vehicle,
@@ -16,6 +16,13 @@ from repositories.drivers import (
     get_driver_by_id,
     update_driver,
     deactivate_driver,
+)
+from repositories.warehouses import (
+    get_warehouses,
+    create_warehouse,
+    get_warehouse_by_id,
+    update_warehouse,
+    deactivate_warehouse,
 )
 
 app = Flask(__name__)
@@ -229,3 +236,113 @@ def update_driver_html(driver_id):
 def deactivate_driver_html(driver_id):
     deactivate_driver(driver_id)
     return redirect(url_for("show_drivers"))
+
+
+"""
+Manage warehouses
+"""
+
+
+@app.route("/warehouses")
+def show_warehouses():
+    name = request.args.get("name", "").strip()
+    city = request.args.get("city", "").strip()
+    status = request.args.get("status", "all")
+    sort = request.args.get("sort", "name")
+
+    warehouses = get_warehouses(
+        name=name,
+        city=city,
+        status=status,
+        sort=sort,
+    )
+
+    return render_template(
+        "warehouses.html",
+        warehouses=warehouses,
+        name=name,
+        city=city,
+        status=status,
+        sort=sort,
+    )
+
+
+@app.route("/warehouses/new", methods=["GET", "POST"])
+def create_warehouse_html():
+
+    if request.method == "POST":
+        name = request.form["name"].strip()
+        street = request.form["street"].strip()
+        postal_code = request.form["postal_code"].strip().upper()
+        city = request.form["city"].strip()
+        province = request.form["province"].strip() or None
+        country_code = request.form["country_code"]
+        countries = get_countries()
+
+        if not name or not street or not postal_code or not city or not country_code:
+            error = "Name, street, postal code, city and country cannot be empty"
+            return render_template(
+                "warehouses_form.html", countries=countries, error=error
+            ), 400
+
+        try:
+            create_warehouse(name, street, postal_code, city, province, country_code)
+        except ForeignKeyViolation:
+            error = "Please choose a country from the list"
+            return render_template(
+                "warehouses_form.html", countries=countries, error=error
+            ), 400
+        return redirect(url_for("show_warehouses"))
+
+    countries = get_countries()
+    return render_template("warehouses_form.html", countries=countries)
+
+
+@app.route("/warehouses/<int:warehouse_id>/edit", methods=["GET", "POST"])
+def update_warehouse_html(warehouse_id):
+    warehouse = get_warehouse_by_id(warehouse_id)
+    countries = get_countries()
+
+    if not warehouse:
+        abort(404)
+
+    if request.method == "POST":
+        name = request.form["name"].strip()
+        street = request.form["street"].strip()
+        postal_code = request.form["postal_code"].strip().upper()
+        city = request.form["city"].strip()
+        province = request.form["province"].strip() or None
+        country_code = request.form["country_code"]
+
+        if not name or not street or not postal_code or not city or not country_code:
+            error = "Name, street, postal code, city and country cannot be empty"
+            return render_template(
+                "warehouse_edit.html",
+                warehouse=warehouse,
+                countries=countries,
+                error=error,
+            ), 400
+
+        try:
+            update_warehouse(
+                name, street, postal_code, city, province, country_code, warehouse_id
+            )
+        except ForeignKeyViolation:
+            error = "Please choose a country from the list"
+            return render_template(
+                "warehouse_edit.html",
+                warehouse=warehouse,
+                countries=countries,
+                error=error,
+            ), 400
+        return redirect(url_for("show_warehouses"))
+
+    return render_template(
+        "warehouse_edit.html", warehouse=warehouse, countries=countries
+    )
+
+
+@app.route("/warehouses/<int:warehouse_id>/deactivate", methods=["POST"])
+def deactivate_warehouse_html(warehouse_id):
+    deactivate_warehouse(warehouse_id)
+    return redirect(url_for("show_warehouses"))

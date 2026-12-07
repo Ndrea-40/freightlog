@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Warehouses-new{% endblock %}
+
+{% block content %}
+
+    <h2>Add new warehouse</h2>
+
+    {% if error %}
+        <p>{{ error }}</p>
+    {% endif %}
+
+    <div class="grid">
+
+        <form method="post">
+
+            <label>
+                Name
+                <input type="text" name="name">
+            </label>
+
+            <label>
+                Street
+                <input type="text" name="street">
+            </label>
+
+            <label>
+                Postal code
+                <input type="text" name="postal_code">
+            </label>
+
+            <label>
+                City
+                <input type="text" name="city">
+            </label>
+
+            <label>
+                Province
+                <input type="text" name="province">
+            </label>
+
+            <label>
+                Country
+                <select name="country_code">
+                    {% for country in countries %}
+                        <option value="{{ country.country_code }}"
+                            {% if country.country_code == "IT" %}selected{% endif %}>
+                            {{ country.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <button type="submit">Save</button>
+            <a href="{{ url_for('show_warehouses') }}">Back to list</a>
+
+        </form>
+
+    </div>
+
+{% endblock %}

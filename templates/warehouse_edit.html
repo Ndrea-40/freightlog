@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Warehouse-edit{% endblock %}
+
+{% block content %}
+
+    <h2>Edit warehouse</h2>
+
+    {% if error %}
+        <p>{{ error }}</p>
+    {% endif %}
+
+    <form method="post">
+        <label>Name
+            <input type="text" name="name" value="{{warehouse.name}}">
+        </label>
+        <label>Street
+            <input type="text" name="street" value="{{warehouse.street}}">
+        </label>
+        <label>Postal code
+            <input type="text" name="postal_code" value="{{warehouse.postal_code}}">
+        </label>
+        <label>City
+            <input type="text" name="city" value="{{warehouse.city}}">
+        </label>
+        <label>Province
+            <input type="text" name="province" value="{{warehouse.province or ''}}">
+        </label>
+        <label>Country
+            <select name="country_code">
+                {% for country in countries %}
+                    <option value="{{country.country_code}}"
+                    {% if country.country_code == warehouse.country_code %}selected{% endif %}>
+                         {{ country.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <button type="submit">
+            Commit changes
+        </button>
+    </form>
+
+    <form method="post"
+    action="{{ url_for('deactivate_warehouse_html', warehouse_id=warehouse.warehouse_id) }}"
+    onsubmit="return confirm('Deactivate this warehouse?')">
+        <button type="submit" style="background-color: red; border-color: red;">
+            Deactivate warehouse
+        </button>
+    </form>
+
+    <a href="{{url_for('show_warehouses')}}">
+        Back to warehouses list
+    </a>
+
+{% endblock %}

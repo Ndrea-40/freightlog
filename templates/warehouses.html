@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}Warehouses{% endblock %}
+
+{% block content %}
+
+    <h1>Warehouses</h1>
+
+
+    <form method="get">
+
+        <div class="grid">
+
+            <label>
+                Name
+                <input type="search" name="name" value="{{ name }}">
+            </label>
+
+
+            <label>
+                City
+                <input type="search" name="city" value="{{ city }}">
+            </label>
+
+            <label>
+                Status
+                <select name="status">
+
+                    <option value="active"   {% if status == "active" %}selected{% endif %}>
+                        Active
+                    </option>
+
+                    <option value="inactive" {% if status == "inactive" %}selected{% endif %}>
+                        Inactive
+                    </option>
+
+                    <option value="all"      {% if status == "all" %}selected{% endif %}>
+                        All
+                    </option>
+
+                </select>
+            </label>
+
+
+            <label>
+                Sort by
+                <select name="sort">
+
+                    <option value="name"   {% if sort == "name" %}selected{% endif %}>
+                        Name
+                    </option>
+
+                    <option value="city"   {% if sort == "city" %}selected{% endif %}>
+                        City
+                    </option>
+
+                    <option value="newest" {% if sort == "newest" %}selected{% endif %}>
+                        Newest first
+                    </option>
+
+                    <option value="oldest" {% if sort == "oldest" %}selected{% endif %}>
+                        Oldest first
+                    </option>
+
+                </select>
+            </label>
+
+        </div>
+
+
+        <button type="submit">Search</button>
+
+        <a href="{{ url_for('show_warehouses') }}" role="button" class="secondary outline">
+            Reset
+        </a>
+
+        <a href="{{ url_for('create_warehouse_html')}}" role="button" class="secondary outline">
+            + Add new
+        </a>
+
+    </form>
+
+    <hr>
+
+    {% if warehouses %}
+
+        <div class="overflow-auto">
+            <table class="striped">
+
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Street</th>
+                        <th>Postal code</th>
+                        <th>City</th>
+                        <th>Province</th>
+                        <th>Country</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+
+
+                <tbody>
+
+                    {% for warehouse in warehouses %}
+
+                        <tr>
+                            <td>{{ warehouse.name }}</td>
+                            <td>{{ warehouse.street }}</td>
+                            <td>{{ warehouse.postal_code }}</td>
+                            <td>{{ warehouse.city }}</td>
+                            <td>{{ warehouse.province or "" }}</td>
+                            <td>{{ warehouse.country_code }}</td>
+
+                            <td>
+                                {% if warehouse.is_active %}
+                                    Active
+                                {% else %}
+                                    Inactive
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ warehouse.created_at.strftime("%d/%m/%Y") }}
+                            </td>
+
+
+                            <td>
+                                <a href="{{ url_for('update_warehouse_html', warehouse_id=warehouse.warehouse_id) }}">Edit</a>
+                            </td>
+
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+        </div>
+
+    {% else %}
+
+        <p>No warehouses found.</p>
+
+    {% endif %}
+
+{% endblock %}
