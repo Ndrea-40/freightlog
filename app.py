@@ -16,6 +16,8 @@ from repositories.drivers import (
     get_driver_by_id,
     update_driver,
     deactivate_driver,
+    license_error,
+    phone_error,
 )
 from repositories.warehouses import (
     get_warehouses,
@@ -172,6 +174,8 @@ def create_driver_html():
         last_name = request.form["last_name"].strip()
         license_number = request.form["license_number"].strip().upper()
         phone = request.form["phone"].strip() or None
+        error_license = license_error(license_number)
+        error_phone = phone_error(phone)
 
         if not first_name or not last_name:
             error = "First name and last name cannot be empty"
@@ -179,6 +183,10 @@ def create_driver_html():
         if not license_number:
             error = "License number cannot be empty"
             return render_template("drivers_form.html", error=error), 400
+        if error_license:
+            return render_template("drivers_form.html", error=error_license), 400
+        if error_phone:
+            return render_template("drivers_form.html", error=error_phone), 400
 
         try:
             create_driver(first_name, last_name, license_number, phone)
@@ -202,6 +210,8 @@ def update_driver_html(driver_id):
         last_name = request.form["last_name"].strip()
         license_number = request.form["license_number"].strip().upper()
         phone = request.form["phone"].strip() or None
+        error_license = license_error(license_number)
+        error_phone = phone_error(phone)
 
         if not first_name or not last_name:
             error = "First name and last name cannot be empty"
@@ -216,6 +226,18 @@ def update_driver_html(driver_id):
                 "driver_edit.html",
                 driver=driver,
                 error=error,
+            ), 400
+        if error_license:
+            return render_template(
+                "driver_edit.html",
+                driver=driver,
+                error=error_license,
+            ), 400
+        if error_phone:
+            return render_template(
+                "driver_edit.html",
+                driver=driver,
+                error=error_phone,
             ), 400
 
         try:
