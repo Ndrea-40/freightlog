@@ -1,30 +1,37 @@
-from flask import Flask, redirect, render_template, request, url_for, abort
+import email
 
-from psycopg.errors import UniqueViolation, ForeignKeyViolation
+from flask import Flask, abort, redirect, render_template, request, url_for
+from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
-from repositories.lookup import get_vehicle_types, get_countries
-from repositories.vehicles import (
-    get_vehicles,
-    create_vehicle,
-    get_vehicle_by_id,
-    update_vehicle,
-    deactivate_vehicle,
-)
 from repositories.drivers import (
-    get_drivers,
     create_driver,
-    get_driver_by_id,
-    update_driver,
     deactivate_driver,
-    license_error,
-    phone_error,
+    get_driver_by_id,
+    get_drivers,
+    update_driver,
+)
+from repositories.lookup import get_countries, get_vehicle_types
+from repositories.parties import (
+    create_party,
+    deactivate_party,
+    get_parties,
+    get_party_by_id,
+    update_party,
+)
+from repositories.validation import license_error, phone_error
+from repositories.vehicles import (
+    create_vehicle,
+    deactivate_vehicle,
+    get_vehicle_by_id,
+    get_vehicles,
+    update_vehicle,
 )
 from repositories.warehouses import (
-    get_warehouses,
     create_warehouse,
-    get_warehouse_by_id,
-    update_warehouse,
     deactivate_warehouse,
+    get_warehouse_by_id,
+    get_warehouses,
+    update_warehouse,
 )
 
 app = Flask(__name__)
@@ -368,3 +375,132 @@ def update_warehouse_html(warehouse_id):
 def deactivate_warehouse_html(warehouse_id):
     deactivate_warehouse(warehouse_id)
     return redirect(url_for("show_warehouses"))
+
+
+"""
+Manage parties
+"""
+
+
+@app.route("/parties")
+def show_parties():
+    name = request.args.get("name", "").strip()
+    tax_id = request.args.get("tax_id", "").strip().upper()
+    status = request.args.get("status", "all")
+    sort = request.args.get("sort", "newest")
+
+    parties = get_parties(name=name, tax_id=tax_id, status=status, sort=sort)
+
+    return render_template(
+        "parties.html",
+        parties=parties,
+        name=name,
+        tax_id=tax_id,
+        status=status,
+        sort=sort,
+    )
+
+
+@app.route("/parties/new", methods=["GET", "POST"])
+def create_party_html():
+
+    if request.method == "POST":
+        company_name = request.form["company_name"].strip() or None
+        first_name = request.form["first_name"].strip() or None
+        last_name = request.form["last_name"].strip() or None
+        vat_number = request.form["vat_number"].strip().upper() or None
+        tax_id = request.form["tax_id"].strip().upper() or None
+        phone = request.form["phone"].strip() or None
+        email = request.form["email"].strip() or None
+        error_phone = phone_error(phone)
+
+        if (not first_name or not last_name) and not company_name:
+            error = "Fill in either company name or first name and last name"
+            return render_template("parties_form.html", error=error), 400
+        if (first_name and not last_name) or (last_name and not first_name):
+            error = "Cannot fill first name or last name without filling them both"
+            return render_template("parties_form.html", error=error), 400
+        if company_name and (not vat_number and not tax_id):
+            error = "Company cannot be without VAT number or tax ID"
+            return render_template("parties_form.html", error=error), 400
+        if vat_number and not company_name:
+            error = "A VAT number belongs to a company: fill in the company name"
+            return render_template("parties_form.html", error=error), 400
+        if error_phone:
+            return render_template("parties_form.html", error=error_phone), 400
+
+        try:
+            create_party(
+                company_name,
+                first_name,
+                last_name,
+                vat_number,
+                tax_id,
+                phone,
+                email,
+            )
+        except UniqueViolation:
+            error = "This VAT number already exists in the database"
+            return render_template("parties_form.html", error=error), 400
+        return redirect(url_for("show_parties"))
+
+    return render_template("parties_form.html")
+
+
+@app.route("/parties/<int:party_id>/edit", methods=["GET", "POST"])
+def update_party_html(party_id):
+    party = get_party_by_id(party_id)
+
+    if not party:
+        abort(404)
+
+    if request.method == "POST":
+        company_name = request.form["company_name"].strip() or None
+        first_name = request.form["first_name"].strip() or None
+        last_name = request.form["last_name"].strip() or None
+        vat_number = request.form["vat_number"].strip().upper() or None
+        tax_id = request.form["tax_id"].strip().upper() or None
+        phone = request.form["phone"].strip() or None
+        email = request.form["email"].strip() or None
+        error_phone = phone_error(phone)
+
+        if (not first_name or not last_name) and not company_name:
+            error = "Fill in either company name or first name and last name"
+            return render_template("party_edit.html", party=party, error=error), 400
+        if (first_name and not last_name) or (last_name and not first_name):
+            error = "Cannot fill first name or last name without filling them both"
+            return render_template("party_edit.html", party=party, error=error), 400
+        if company_name and (not vat_number and not tax_id):
+            error = "Company cannot be without VAT number or tax ID"
+            return render_template("party_edit.html", party=party, error=error), 400
+        if vat_number and not company_name:
+            error = "A VAT number belongs to a company: fill in the company name"
+            return render_template("party_edit.html", party=party, error=error), 400
+        if error_phone:
+            return render_template(
+                "party_edit.html", party=party, error=error_phone
+            ), 400
+
+        try:
+            update_party(
+                company_name,
+                first_name,
+                last_name,
+                vat_number,
+                tax_id,
+                phone,
+                email,
+                party_id,
+            )
+        except UniqueViolation:
+            error = "This VAT number already exists in the database"
+            return render_template("party_edit.html", party=party, error=error), 400
+        return redirect(url_for("show_parties"))
+
+    return render_template("party_edit.html", party=party)
+
+
+@app.route("/parties/<int:party_id>/deactivate", methods=["POST"])
+def deactivate_party_html(party_id):
+    deactivate_party(party_id)
+    return redirect(url_for("show_parties"))

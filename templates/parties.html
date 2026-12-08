@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Parties{% endblock %}
+
+{% block content %}
+
+    <h1>Parties</h1>
+
+
+    <form method="get">
+
+        <div class="grid">
+
+            <label>
+                Name
+                <input type="search" name="name" value="{{ name }}">
+            </label>
+
+            <label>
+                Tax ID
+                <input type="search" name="tax_id" value="{{ tax_id }}">
+            </label>
+
+            <label>
+                Status
+                <select name="status">
+
+                    <option value="active"   {% if status == "active" %}selected{% endif %}>
+                        Active
+                    </option>
+
+                    <option value="inactive" {% if status == "inactive" %}selected{% endif %}>
+                        Inactive
+                    </option>
+
+                    <option value="all"      {% if status == "all" %}selected{% endif %}>
+                        All
+                    </option>
+
+                </select>
+            </label>
+
+            <label>
+                Sort by
+                <select name="sort">
+
+                    <option value="name"  {% if sort == "name" %}selected{% endif %}>
+                        Name
+                    </option>
+
+                    <option value="newest" {% if sort == "newest" %}selected{% endif %}>
+                        Newest first
+                    </option>
+
+                    <option value="oldest" {% if sort == "oldest" %}selected{% endif %}>
+                        Oldest first
+                    </option>
+
+                </select>
+            </label>
+
+        </div>
+
+
+        <button type="submit">Search</button>
+
+        <a href="{{ url_for('show_parties') }}" role="button" class="secondary outline">
+            Reset
+        </a>
+        
+
+        <a href="{{ url_for('create_party_html')}}" role="button" class="secondary outline">
+            + Add new
+        </a>
+
+
+    </form>
+
+    <hr>
+
+    {% if parties %}
+
+        <div class="overflow-auto">
+            <table class="striped">
+
+                <thead>
+                    <tr>
+                        <th>Party name</th>
+                        <th>Tax identifier</th>
+                        <th>Phone</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+
+
+                <tbody>
+
+                    {% for party in parties %}
+
+                        <tr>
+                            <td>
+                                {% if party.company_name %}
+                                    {{ party.company_name }}
+                                {% else %}
+                                    {{ party.first_name }} {{ party.last_name }}
+                                {% endif %}
+                            </td>
+                            <td>{{ party.vat_number or party.tax_identifier or "" }}</td>
+                            <td style="white-space: nowrap">{{ party.phone or "" }}</td>
+                            <td>{{ party.email or "" }}</td>
+
+                            <td>
+                                {% if party.is_active %}
+                                    Active
+                                {% else %}
+                                    Inactive
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ party.created_at.strftime("%d/%m/%Y") }}
+                            </td>
+
+                            <td>
+                                <a href="{{ url_for('update_party_html', party_id=party.party_id) }}">Edit</a>
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+        </div>
+
+    {% else %}
+
+        <p>No parties found.</p>
+
+    {% endif %}
+
+{% endblock %}

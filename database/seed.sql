@@ -35,42 +35,41 @@ SET search_path TO public;
 -- ============================================================
 -- 1. PARTIES
 -- ============================================================
--- party_type_id: 1 = ORGANIZATION, 2 = PERSON
 
-INSERT INTO party (party_id, party_type_id, company_name, first_name, last_name,
+INSERT INTO party (party_id, company_name, first_name, last_name,
                    vat_number, tax_identifier, phone, email, is_active, created_at)
 OVERRIDING SYSTEM VALUE VALUES
     -- Our own company (see app_settings below)
-    (1,  1, 'Larkspur Freight Services S.r.l.', NULL, NULL,
+    (1,  'Larkspur Freight Services S.r.l.', NULL, NULL,
          'IT00000000101', NULL, '+39 02 0000 1100', 'office@larkspur-freight.example', true, '2024-01-15 09:00+01'),
 
     -- Customers (storage customers / goods owners)
-    (2,  1, 'Alder & Finch Wines Ltd', NULL, NULL,
+    (2,  'Alder & Finch Wines Ltd', NULL, NULL,
          'GB000000202', NULL, '+44 20 7946 0123', 'orders@alderfinch.example', true, '2024-03-02 10:30+01'),
-    (3,  1, 'Sakura Home Goods K.K.', NULL, NULL,
+    (3,  'Sakura Home Goods K.K.', NULL, NULL,
          NULL, 'JP-0000000303', '+81 45 000 0303', 'export@sakura-home.example', true, '2024-05-20 08:15+02'),
-    (4,  1, 'Oliveira Azeites Lda', NULL, NULL,
+    (4,  'Oliveira Azeites Lda', NULL, NULL,
          'PT000000404', NULL, NULL, 'geral@oliveira-azeites.example', true, '2024-09-11 14:00+02'),
-    (5,  1, 'Nordvik Marine Parts AS', NULL, NULL,
+    (5,  'Nordvik Marine Parts AS', NULL, NULL,
          'NO000000505', NULL, '+47 00 00 05 05', NULL, true, '2025-02-03 11:45+01'),
-    (6,  1, 'Vega Textiles S.L.', NULL, NULL,
+    (6,  'Vega Textiles S.L.', NULL, NULL,
          'ES00000606B', NULL, '+34 960 000 606', 'logistics@vegatextiles.example', true, '2025-04-28 09:20+02'),
 
     -- Carrier (external hauler)
-    (7,  1, 'TransAlpine Haulage GmbH', NULL, NULL,
+    (7,  'TransAlpine Haulage GmbH', NULL, NULL,
          'DE000000707', NULL, '+49 89 0000 0707', 'dispatch@transalpine.example', true, '2024-02-10 16:00+01'),
 
     -- A former customer: deactivated, but still referenced by an old shipment
-    (8,  1, 'Kestrel Electronics Ltd', NULL, NULL,
+    (8,  'Kestrel Electronics Ltd', NULL, NULL,
          'IE000000808', NULL, NULL, NULL, false, '2024-06-01 12:00+02'),
 
     -- People (recipients). Lucas Moreau and Lucia Moretti help to test
     -- partial search ("Luc" finds both).
-    (9,  2, NULL, 'Amara', 'Okafor',
+    (9,  NULL, 'Amara', 'Okafor',
          NULL, NULL, '+41 44 000 0909', 'amara.okafor@mail.example', true, '2025-07-14 18:10+02'),
-    (10, 2, NULL, 'Lucas', 'Moreau',
+    (10, NULL, 'Lucas', 'Moreau',
          NULL, NULL, '+33 4 00 00 10 10', NULL, true, '2025-10-02 09:05+02'),
-    (11, 2, NULL, 'Lucia', 'Moretti',
+    (11, NULL, 'Lucia', 'Moretti',
          NULL, NULL, NULL, 'lucia.moretti@mail.example', true, '2026-01-19 15:30+01');
 
 

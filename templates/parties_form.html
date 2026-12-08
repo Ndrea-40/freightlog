@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Parties-new{% endblock %}
+
+{% block content %}
+
+    <h2>Add new party</h2>
+
+    {% if error %}
+        <p>{{ error }}</p>
+    {% endif %}
+
+    <div class="grid">
+
+        <form method="post">
+
+            <label>
+                Company name
+                <input type="text" name="company_name">
+            </label>
+
+            <label>
+                First name
+                <input type="text" name="first_name">
+            </label>
+
+            <label>
+                Last name
+                <input type="text" name="last_name">
+            </label>
+
+            <label>
+                VAT number
+                <input type="text" name="vat_number">
+            </label>
+
+            <label>
+                Tax identifier
+                <input type="text" name="tax_id">
+            </label>
+
+            <label>
+                Phone
+                <input type="text" name="phone">
+            </label>
+
+            <label>
+                Email
+                <input type="text" name="email">
+            </label>
+
+            <button type="submit">Save</button>
+            <a href="{{ url_for('show_parties') }}">Back to list</a>
+
+        </form>
+
+    </div>
+
+{% endblock %}

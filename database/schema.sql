@@ -24,12 +24,6 @@ SET search_path TO public;
 -- 1. LOOKUP / CONTROLLED-VALUE TABLES
 -- ============================================================
 
-CREATE TABLE party_type (
-    party_type_id SMALLINT PRIMARY KEY,
-    code VARCHAR(20) NOT NULL UNIQUE,
-    note TEXT
-);
-
 CREATE TABLE vehicle_type (
     vehicle_type_id SMALLINT PRIMARY KEY,
     code VARCHAR(30) NOT NULL UNIQUE,
@@ -68,10 +62,6 @@ CREATE TABLE country (
 );
 
 -- Fixed IDs make defaults and simple CHECK constraints predictable.
-INSERT INTO party_type (party_type_id, code, note) VALUES
-    (1, 'ORGANIZATION', 'Company or other organization'),
-    (2, 'PERSON',       'Natural person');
-
 INSERT INTO vehicle_type (vehicle_type_id, code, note) VALUES
     (1, 'VAN',                NULL),
     (2, 'RIGID_TRUCK',        NULL),
@@ -363,13 +353,20 @@ INSERT INTO country (country_code, name) VALUES
 -- 2. PARTIES, ADDRESSES, COMPANY SETTINGS
 -- ============================================================
 
+-- There is no party type column: a party with company_name is a company,
+-- a party without it is a person. The CHECK constraints below keep the
+-- data consistent with that rule.
 CREATE TABLE party (
     party_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    party_type_id SMALLINT NOT NULL REFERENCES party_type(party_type_id),
     company_name TEXT,
     first_name TEXT,
     last_name TEXT,
-    vat_number VARCHAR(32),
+    -- One VAT number = one company. It can be edited (for example after a
+    -- change of registered office) without touching old shipments, because
+    -- shipments keep their own copy of names and addresses (the _snapshot
+    -- columns). NULL is allowed many times: people usually have no VAT number.
+    vat_number VARCHAR(32) UNIQUE,
+    -- Other tax or customs ID (EORI, foreign tax number).
     tax_identifier VARCHAR(40),
     -- Optional contact details. Not unique: two contacts of the same
     -- company may share one phone number or a generic email address.
@@ -380,10 +377,23 @@ CREATE TABLE party (
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    -- We keep ORGANIZATION/PERSON validation mainly in the application,
-    -- because the type is stored in another table.
-    CONSTRAINT party_has_some_name CHECK (
-        company_name IS NOT NULL OR first_name IS NOT NULL OR last_name IS NOT NULL
+    -- A company needs company_name; a person needs first and last name.
+    CONSTRAINT party_has_name CHECK (
+        company_name IS NOT NULL
+        OR (first_name IS NOT NULL AND last_name IS NOT NULL)
+    ),
+    -- First and last name go together: both filled in or both empty.
+    CONSTRAINT party_full_person_name CHECK (
+        (first_name IS NULL) = (last_name IS NULL)
+    ),
+    -- A company needs a VAT number or another tax ID (at least one).
+    CONSTRAINT party_company_tax_id CHECK (
+        company_name IS NULL OR vat_number IS NOT NULL OR tax_identifier IS NOT NULL
+    ),
+    -- A VAT number belongs to a business, so only a company can have one.
+    -- tax_identifier stays free: people can have one too (EORI, tax code).
+    CONSTRAINT party_vat_only_company CHECK (
+        vat_number IS NULL OR company_name IS NOT NULL
     )
 );
 

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Party-edit{% endblock %}
+
+{% block content %}
+
+    <h2>Edit party</h2>
+
+    {% if error %}
+        <p>{{ error }}</p>
+    {% endif %}
+
+    <form method="post">
+        <label>Company name
+            <input type="text" name="company_name" value="{{party.company_name or ''}}">
+        </label>
+        <label>First name
+            <input type="text" name="first_name" value="{{party.first_name or ''}}">
+        </label>
+        <label>Last name
+            <input type="text" name="last_name" value="{{party.last_name or ''}}">
+        </label>
+        <label>VAT number
+            <input type="text" name="vat_number" value="{{party.vat_number or ''}}">
+        </label>
+        <label>Tax identifier
+            <input type="text" name="tax_id" value="{{party.tax_identifier or ''}}">
+        </label>
+        <label>Phone
+            <input type="text" name="phone" value="{{party.phone or ''}}">
+        </label>
+        <label>Email
+            <input type="text" name="email" value="{{party.email or ''}}">
+        </label>
+
+        <button type="submit">
+            Commit changes
+        </button>
+    </form>
+
+    <form method="post"
+    action="{{ url_for('deactivate_party_html', party_id=party.party_id) }}"
+    onsubmit="return confirm('Deactivate this party?')">
+        <button type="submit" style="background-color: red; border-color: red;">
+            Deactivate party
+        </button>
+    </form>
+
+    <a href="{{url_for('show_parties')}}">
+        Back to parties list
+    </a>
+
+{% endblock %}
