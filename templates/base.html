@@ -9,9 +9,54 @@
 <body>
     <header class="container">
         <nav>
-            <ul><li><strong>FreightLog</strong></li></ul>
             <ul>
-
+                <li>
+                    <a href="{{ url_for('home_page') }}"><strong>FreightLog</strong></a>
+                </li>
+            </ul>
+            <ul>
+                <!-- <details> opens and closes on click by itself: no JavaScript needed.
+                     dir="rtl" opens the list aligned to the right edge.
+                     inline-block: Pico makes it inline inside <nav>, and then
+                     the list opens in the wrong place. -->
+                <li>
+                    <details class="dropdown" style="display: inline-block">
+                        <summary>Navigate</summary>
+                        <ul dir="rtl">
+                            <li>
+                                <a href="{{ url_for('show_parties') }}">Parties</a>
+                            </li>
+                            <li>
+                                <a href="{{ url_for('show_vehicles') }}">Vehicles</a>
+                            </li>
+                            <li>
+                                <a href="{{ url_for('show_drivers') }}">Drivers</a>
+                            </li>
+                            <li>
+                                <a href="{{ url_for('show_warehouses') }}">Warehouses</a>
+                            </li>
+                        </ul>
+                    </details>
+                </li>
+                <li>
+                    <details class="dropdown" style="display: inline-block">
+                        <summary>Add new</summary>
+                        <ul dir="rtl">
+                            <li>
+                                <a href="{{ url_for('create_party_html') }}">Party</a>
+                            </li>
+                            <li>
+                                <a href="{{ url_for('create_vehicle_html') }}">Vehicle</a>
+                            </li>
+                            <li>
+                                <a href="{{ url_for('create_driver_html') }}">Driver</a>
+                            </li>
+                            <li>
+                                <a href="{{ url_for('create_warehouse_html') }}">Warehouse</a>
+                            </li>
+                        </ul>
+                    </details>
+                </li>
             </ul>
         </nav>
     </header>

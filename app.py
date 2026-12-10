@@ -1,5 +1,3 @@
-import email
-
 from flask import Flask, abort, redirect, render_template, request, url_for
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
@@ -18,7 +16,7 @@ from repositories.parties import (
     get_party_by_id,
     update_party,
 )
-from repositories.validation import license_error, phone_error
+from repositories.validation import email_error, license_error, phone_error
 from repositories.vehicles import (
     create_vehicle,
     deactivate_vehicle,
@@ -39,7 +37,7 @@ app = Flask(__name__)
 
 @app.route("/")
 def home_page():
-    return "freightlog is running"
+    return render_template("home.html")
 
 
 """
@@ -413,6 +411,7 @@ def create_party_html():
         phone = request.form["phone"].strip() or None
         email = request.form["email"].strip() or None
         error_phone = phone_error(phone)
+        error_email = email_error(email)
 
         if (not first_name or not last_name) and not company_name:
             error = "Fill in either company name or first name and last name"
@@ -428,6 +427,8 @@ def create_party_html():
             return render_template("parties_form.html", error=error), 400
         if error_phone:
             return render_template("parties_form.html", error=error_phone), 400
+        if error_email:
+            return render_template("parties_form.html", error=error_email), 400
 
         try:
             create_party(
@@ -463,6 +464,7 @@ def update_party_html(party_id):
         phone = request.form["phone"].strip() or None
         email = request.form["email"].strip() or None
         error_phone = phone_error(phone)
+        error_email = email_error(email)
 
         if (not first_name or not last_name) and not company_name:
             error = "Fill in either company name or first name and last name"
@@ -479,6 +481,10 @@ def update_party_html(party_id):
         if error_phone:
             return render_template(
                 "party_edit.html", party=party, error=error_phone
+            ), 400
+        if error_email:
+            return render_template(
+                "party_edit.html", party=party, error=error_email
             ), 400
 
         try:
