@@ -134,49 +134,49 @@ OVERRIDING SYSTEM VALUE VALUES
 -- ============================================================
 -- 3. WAREHOUSE VISITS
 -- ============================================================
--- warehouse_visit_status_id: 1 = PLANNED, 2 = ARRIVED, 3 = OPERATING,
---                            4 = COMPLETED, 5 = CANCELLED
--- ARRIVED / OPERATING / COMPLETED need actual_arrival and a plate.
+-- No actual_arrival = planned; actual_arrival = arrived (needs a truck:
+-- vehicle_id (ours) or plate_number (outside)); cancelled_at = cancelled (only if not arrived).
 
 INSERT INTO warehouse_visit (visit_id, warehouse_id, carrier_party_id, vehicle_id,
-                             plate_number_snapshot, planned_arrival, actual_arrival,
-                             warehouse_visit_status_id, created_at)
+                             plate_number, planned_arrival, actual_arrival,
+                             cancelled_at, created_at)
 OVERRIDING SYSTEM VALUE VALUES
     -- 1. External truck (TransAlpine) unloads wine and olive oil in Milan
-    (1, 1, 7,    NULL, 'M-TA 4821', '2026-11-23 08:00+01', '2026-11-23 08:10+01', 4, '2026-11-20 10:00+01'),
+    (1, 1, 7,    NULL, 'M-TA 4821', '2026-11-23 08:00+01', '2026-11-23 08:10+01', NULL,                  '2026-11-20 10:00+01'),
     -- 2. Our articulated truck unloads ceramics and marine parts in Rotterdam
-    (2, 2, NULL, 2,    'AB987ZZ',   '2026-11-25 14:00+01', '2026-11-25 14:05+01', 4, '2026-11-24 09:00+01'),
-    -- 3. Our van is unloading in Milan right now (unload not completed yet)
-    (3, 1, NULL, 1,    'AB123CD',   NULL,                  '2026-12-03 09:30+01', 3, '2026-12-03 09:30+01'),
+    (2, 2, NULL, 2,    NULL,        '2026-11-25 14:00+01', '2026-11-25 14:05+01', NULL,                  '2026-11-24 09:00+01'),
+    -- 3. Our van has arrived in Milan and is still unloading (unload not completed yet)
+    (3, 1, NULL, 1,    NULL,        NULL,                  '2026-12-03 09:30+01', NULL,                  '2026-12-03 09:30+01'),
     -- 4. A TransAlpine truck is expected in Milan (no plate yet)
-    (4, 1, 7,    NULL, NULL,        '2026-12-05 09:00+01', NULL,                  1, '2026-12-02 11:00+01'),
+    (4, 1, 7,    NULL, NULL,        '2026-12-05 09:00+01', NULL,                  NULL,                  '2026-12-02 11:00+01'),
     -- 5. A visit to Rotterdam that was cancelled
-    (5, 2, 7,    NULL, NULL,        '2026-11-28 10:00+01', NULL,                  5, '2026-11-21 15:00+01'),
+    (5, 2, 7,    NULL, NULL,        '2026-11-28 10:00+01', NULL,                  '2026-11-26 11:00+01', '2026-11-21 15:00+01'),
     -- 6. Our truck loads wine for a delivery to Lyon (completed)
-    (6, 1, NULL, 5,    'EF654JK',   '2026-11-28 09:00+01', '2026-11-28 09:05+01', 4, '2026-11-27 16:00+01'),
-    -- 7. An external truck is loading ceramics in Rotterdam (not finished)
-    (7, 2, 7,    NULL, 'HH-TA 1934', '2026-12-04 08:00+01', '2026-12-04 08:20+01', 3, '2026-12-03 12:00+01');
+    (6, 1, NULL, 5,    NULL,        '2026-11-28 09:00+01', '2026-11-28 09:05+01', NULL,                  '2026-11-27 16:00+01'),
+    -- 7. An external truck has arrived in Rotterdam and is still loading ceramics
+    (7, 2, 7,    NULL, 'HH-TA 1934', '2026-12-04 08:00+01', '2026-12-04 08:20+01', NULL,                  '2026-12-03 12:00+01');
 
 
 -- ============================================================
 -- 4. UNLOADING AND INBOUND CARGO
 -- ============================================================
 
-INSERT INTO warehouse_unload (unload_id, visit_id, started_at, completed_at, is_completed, created_at)
+-- completed_at empty = still unloading.
+INSERT INTO warehouse_unload (unload_id, visit_id, completed_at, created_at)
 OVERRIDING SYSTEM VALUE VALUES
-    (1, 1, '2026-11-23 08:30+01', '2026-11-23 09:40+01', true,  '2026-11-23 08:30+01'),
-    (2, 2, '2026-11-25 14:20+01', '2026-11-25 15:30+01', true,  '2026-11-25 14:20+01'),
-    (3, 3, '2026-12-03 09:45+01', NULL,                  false, '2026-12-03 09:45+01');
+    (1, 1, '2026-11-23 09:40+01', '2026-11-23 08:30+01'),
+    (2, 2, '2026-11-25 15:30+01', '2026-11-25 14:20+01'),
+    (3, 3, NULL,                  '2026-12-03 09:45+01');
 
 
 -- One cargo = the goods of ONE storage customer in one unload (the "header").
 INSERT INTO warehouse_cargo (cargo_id, unload_id, storage_customer_party_id, goods_owner_party_id,
-                             inbound_reference, received_at, created_at)
+                             inbound_reference, created_at)
 OVERRIDING SYSTEM VALUE VALUES
-    (1, 1, 2, 2, 'DN-2026-1101', '2026-11-23 09:40+01', '2026-11-23 09:00+01'),  -- Alder & Finch: wine
-    (2, 1, 4, 4, 'GR-OA-3115',   '2026-11-23 09:40+01', '2026-11-23 09:20+01'),  -- Oliveira: olive oil
-    (3, 2, 3, 3, 'SK-EXP-0458',  '2026-11-25 15:30+01', '2026-11-25 14:40+01'),  -- Sakura: ceramics
-    (4, 2, 5, 5, 'NMP-77120',    '2026-11-25 15:30+01', '2026-11-25 15:00+01');  -- Nordvik: marine parts
+    (1, 1, 2, 2, 'DN-2026-1101', '2026-11-23 09:00+01'),  -- Alder & Finch: wine
+    (2, 1, 4, 4, 'GR-OA-3115',   '2026-11-23 09:20+01'),  -- Oliveira: olive oil
+    (3, 2, 3, 3, 'SK-EXP-0458',  '2026-11-25 14:40+01'),  -- Sakura: ceramics
+    (4, 2, 5, 5, 'NMP-77120',    '2026-11-25 15:00+01');  -- Nordvik: marine parts
 
 
 -- The "lines" of each cargo: one goods / lot / package type each.
@@ -264,18 +264,18 @@ OVERRIDING SYSTEM VALUE VALUES
 -- 6. LOADING (STOCK LEAVES WHEN released_at IS SET)
 -- ============================================================
 
-INSERT INTO warehouse_load (load_id, visit_id, started_at, completed_at, released_at, is_completed, created_at)
+INSERT INTO warehouse_load (load_id, visit_id, released_at, created_at)
 OVERRIDING SYSTEM VALUE VALUES
     -- Wine for shipment 1: loaded and released (the stock has left)
-    (1, 6, '2026-11-28 09:20+01', '2026-11-28 10:15+01', '2026-11-28 10:30+01', true,  '2026-11-28 09:20+01'),
-    -- Ceramics for shipment 2: loading started, not released yet
-    (2, 7, '2026-12-04 08:40+01', NULL,                  NULL,                  false, '2026-12-04 08:40+01');
+    (1, 6, '2026-11-28 10:30+01', '2026-11-28 09:20+01'),
+    -- Ceramics for shipment 2: still loading, not released yet
+    (2, 7, NULL,                  '2026-12-04 08:40+01');
 
 
-INSERT INTO warehouse_load_shipment (load_shipment_id, load_id, shipment_id, actual_loaded_at, created_at)
+INSERT INTO warehouse_load_shipment (load_shipment_id, load_id, shipment_id, created_at)
 OVERRIDING SYSTEM VALUE VALUES
-    (1, 1, 1, '2026-11-28 10:10+01', '2026-11-28 09:20+01'),
-    (2, 2, 2, NULL,                  '2026-12-04 08:40+01');
+    (1, 1, 1, '2026-11-28 09:20+01'),
+    (2, 2, 2, '2026-12-04 08:40+01');
 
 
 -- ============================================================
@@ -320,15 +320,15 @@ OVERRIDING SYSTEM VALUE VALUES
 -- trip_status_id: 1 = PLANNED, 2 = READY, 3 = IN_PROGRESS (needs actual_departure),
 --                 4 = COMPLETED (needs completed_at), 5 = CANCELLED
 
-INSERT INTO trip (trip_id, carrier_party_id, vehicle_id, plate_number_snapshot, driver_id,
+INSERT INTO trip (trip_id, carrier_party_id, vehicle_id, plate_number, driver_id,
                   planned_departure, actual_departure, completed_at, trip_status_id, created_at)
 OVERRIDING SYSTEM VALUE VALUES
     -- 1. Milan → Lyon with the wine of shipment 1: completed
-    (1, NULL, 5, 'EF654JK', 1, '2026-11-28 11:00+01', '2026-11-28 11:05+01', '2026-11-29 17:10+01', 4, '2026-11-27 16:00+01'),
+    (1, NULL, 5, NULL, 1, '2026-11-28 11:00+01', '2026-11-28 11:05+01', '2026-11-29 17:10+01', 4, '2026-11-27 16:00+01'),
     -- 2. Paterna → Lyon, direct pickup of shipment 4: on the road
-    (2, NULL, 2, 'AB987ZZ', 3, '2026-12-02 07:00+01', '2026-12-02 07:15+01', NULL,                  3, '2026-11-30 11:30+01'),
+    (2, NULL, 2, NULL, 3, '2026-12-02 07:00+01', '2026-12-02 07:15+01', NULL,                  3, '2026-11-30 11:30+01'),
     -- 3. Milan → Zurich with the olive oil of shipment 3: planned
-    (3, NULL, 1, 'AB123CD', 2, '2026-12-08 08:00+01', NULL,                  NULL,                  1, '2026-12-02 15:00+01');
+    (3, NULL, 1, NULL, 2, '2026-12-08 08:00+01', NULL,                  NULL,                  1, '2026-12-02 15:00+01');
 
 
 INSERT INTO trip_shipment (trip_shipment_id, trip_id, shipment_id, leg_sequence, created_at)

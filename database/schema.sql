@@ -48,12 +48,6 @@ CREATE TABLE shipment_status (
     note TEXT
 );
 
-CREATE TABLE warehouse_visit_status (
-    warehouse_visit_status_id SMALLINT PRIMARY KEY,
-    code VARCHAR(32) NOT NULL UNIQUE,
-    note TEXT
-);
-
 -- Countries (ISO 3166-1 alpha-2). The standard code itself is the primary
 -- key, so address tables keep a readable country_code column (IT, NL...).
 CREATE TABLE country (
@@ -88,13 +82,6 @@ INSERT INTO shipment_status (shipment_status_id, code, note) VALUES
     (3, 'IN_TRANSIT', NULL),
     (4, 'DELIVERED',  NULL),
     (5, 'CANCELLED',  NULL);
-
-INSERT INTO warehouse_visit_status (warehouse_visit_status_id, code, note) VALUES
-    (1, 'PLANNED',   NULL),
-    (2, 'ARRIVED',   NULL),
-    (3, 'OPERATING', NULL),
-    (4, 'COMPLETED', NULL),
-    (5, 'CANCELLED', NULL);
 
 -- All ISO 3166-1 countries, English short names
 -- (generated from the iso-codes package: /usr/share/iso-codes/json/iso_3166-1.json).
@@ -460,56 +447,52 @@ CREATE TABLE warehouse_visit (
     visit_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     warehouse_id BIGINT NOT NULL REFERENCES warehouse(warehouse_id),
     carrier_party_id BIGINT REFERENCES party(party_id),
+    -- One of our vehicles (vehicle_id) or an outside truck (plate_number typed
+    -- by hand), never both. Our vehicles' plate is read from the vehicle table.
     vehicle_id BIGINT REFERENCES vehicle(vehicle_id),
-    plate_number_snapshot VARCHAR(24),
+    plate_number VARCHAR(24),
+    -- No status column: the status is derived from these times.
+    -- actual_arrival empty = planned, filled = arrived; cancelled_at filled = cancelled.
+    -- The visit is finished when all its unloads have completed_at and all its
+    -- loads have released_at, so that is derived too and never stored twice.
     planned_arrival TIMESTAMPTZ,
     actual_arrival TIMESTAMPTZ,
-    warehouse_visit_status_id SMALLINT NOT NULL DEFAULT 1
-        REFERENCES warehouse_visit_status(warehouse_visit_status_id),
+    cancelled_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    -- ARRIVED / OPERATING / COMPLETED require a real arrival and plate.
-    CONSTRAINT warehouse_visit_arrival_required CHECK (
-        warehouse_visit_status_id NOT IN (2, 3, 4)
-        OR (actual_arrival IS NOT NULL AND plate_number_snapshot IS NOT NULL)
+    -- One truck: either one of our vehicles or a typed plate, not both.
+    CONSTRAINT warehouse_visit_one_truck CHECK (
+        vehicle_id IS NULL OR plate_number IS NULL
+    ),
+    -- A visit is either planned or already arrived: at least one of the two times.
+    CONSTRAINT warehouse_visit_time_required CHECK (
+        planned_arrival IS NOT NULL OR actual_arrival IS NOT NULL
+    ),
+    -- An arrived visit requires a truck (ours or a typed plate).
+    CONSTRAINT warehouse_visit_arrival_truck CHECK (
+        actual_arrival IS NULL
+        OR vehicle_id IS NOT NULL OR plate_number IS NOT NULL
+    ),
+    -- Only a planned visit can be cancelled: once the truck has arrived, the visit happened.
+    CONSTRAINT warehouse_visit_cancel_not_arrived CHECK (
+        cancelled_at IS NULL OR actual_arrival IS NULL
     )
 );
 
 CREATE TABLE warehouse_unload (
     unload_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     visit_id BIGINT NOT NULL REFERENCES warehouse_visit(visit_id),
-    started_at TIMESTAMPTZ,
+    -- Empty while unloading; filled = the unload is finished.
     completed_at TIMESTAMPTZ,
-    is_completed BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-
-    CONSTRAINT warehouse_unload_completed_time CHECK (
-        NOT is_completed OR completed_at IS NOT NULL
-    ),
-    CONSTRAINT warehouse_unload_time_order CHECK (
-        started_at IS NULL OR completed_at IS NULL OR completed_at >= started_at
-    )
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE warehouse_load (
     load_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     visit_id BIGINT NOT NULL REFERENCES warehouse_visit(visit_id),
-    started_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ,
+    -- Empty while loading; filled = the truck has left and the goods leave stock.
     released_at TIMESTAMPTZ,
-    is_completed BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-
-    CONSTRAINT warehouse_load_completed_time CHECK (
-        NOT is_completed OR completed_at IS NOT NULL
-    ),
-    CONSTRAINT warehouse_load_time_order CHECK (
-        started_at IS NULL OR completed_at IS NULL OR completed_at >= started_at
-    ),
-    CONSTRAINT warehouse_load_release_order CHECK (
-        released_at IS NULL
-        OR (completed_at IS NOT NULL AND released_at >= completed_at)
-    )
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- ============================================================
@@ -522,7 +505,8 @@ CREATE TABLE warehouse_cargo (
     storage_customer_party_id BIGINT NOT NULL REFERENCES party(party_id),
     goods_owner_party_id BIGINT REFERENCES party(party_id),
     inbound_reference TEXT,
-    received_at TIMESTAMPTZ,
+    -- No receipt time here: the goods count as received when the unload is
+    -- finished (warehouse_unload.completed_at).
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -619,7 +603,8 @@ CREATE TABLE warehouse_load_shipment (
     load_shipment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     load_id BIGINT NOT NULL REFERENCES warehouse_load(load_id),
     shipment_id BIGINT NOT NULL REFERENCES shipment(shipment_id),
-    actual_loaded_at TIMESTAMPTZ,
+    -- No loading time here: the goods leave when the load is released
+    -- (warehouse_load.released_at).
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     CONSTRAINT warehouse_load_shipment_unique UNIQUE (load_id, shipment_id)
@@ -688,8 +673,10 @@ ALTER TABLE cargo_line
 CREATE TABLE trip (
     trip_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     carrier_party_id BIGINT REFERENCES party(party_id),
+    -- One of our vehicles (vehicle_id) or an outside truck (plate_number typed
+    -- by hand), never both.
     vehicle_id BIGINT REFERENCES vehicle(vehicle_id),
-    plate_number_snapshot VARCHAR(24),
+    plate_number VARCHAR(24),
     driver_id BIGINT REFERENCES driver(driver_id),
     planned_departure TIMESTAMPTZ,
     actual_departure TIMESTAMPTZ,
@@ -698,6 +685,9 @@ CREATE TABLE trip (
         REFERENCES trip_status(trip_status_id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+    CONSTRAINT trip_one_truck CHECK (
+        vehicle_id IS NULL OR plate_number IS NULL
+    ),
     CONSTRAINT trip_started_requires_departure CHECK (
         trip_status_id NOT IN (3, 4) OR actual_departure IS NOT NULL
     ),
@@ -819,7 +809,7 @@ SELECT
         CASE WHEN wl.released_at IS NOT NULL THEN sca.package_count ELSE 0 END
     ), 0)::BIGINT AS on_hand_packages,
     cl.package_count - COALESCE(SUM(sca.package_count), 0)::BIGINT AS available_packages,
-    COALESCE(wc.received_at, wu.completed_at) AS received_at
+    wu.completed_at AS received_at
 FROM cargo_line cl
 JOIN warehouse_cargo wc
     ON wc.cargo_id = cl.cargo_id
@@ -847,7 +837,6 @@ GROUP BY
     cl.lot_number,
     cl.package_type_id,
     cl.package_count,
-    wc.received_at,
     wu.completed_at;
 
 COMMENT ON VIEW v_cargo_stock IS
